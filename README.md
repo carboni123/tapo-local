@@ -95,6 +95,12 @@ Example — energy into Grafana:
 python examples/prometheus_exporter.py 192.168.0.100     # then scrape host:9110/metrics
 ```
 
+## Run it as a service + Grafana
+
+`deploy/` has **systemd units** for the Prometheus exporter and the outage monitor, plus a
+ready-made **Grafana dashboard** (`deploy/grafana/tapo-dashboard.json`) for power, energy,
+relay state, Wi-Fi and protection status. See [`deploy/README.md`](deploy/README.md).
+
 ## Outage-detection wiring (important)
 
 For `power_monitor.py` to work, the plug is the **grid sensor** and must be on a **non-UPS
