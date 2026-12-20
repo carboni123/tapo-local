@@ -2,11 +2,13 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+build/
+dist/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
 
-# Virtual environments (kasa-env is the local dev venv)
-kasa-env/
+# Virtual environments
 .venv/
 venv/
 env/

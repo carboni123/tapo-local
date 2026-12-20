@@ -1,0 +1,78 @@
+[project]
+name = "tapo-local"
+version = "0.2.0"
+description = "Cloud-free local control for TP-Link Tapo TPAP smart plugs (P110, P115, ...)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "tapo-local contributors" }]
+keywords = ["tapo", "tp-link", "p110", "smart-plug", "home-automation", "spake2+"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    "aiohttp>=3.9",
+    "cryptography>=42.0",
+    "typer>=0.12",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+ble = ["bleak>=0.21"]
+exporter = ["prometheus-client>=0.20"]
+
+[project.scripts]
+tapo = "tapo_local.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "pre-commit>=3.7",
+    "prometheus-client>=0.20",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tapo_local"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "PTH", "S", "BLE", "T20"]
+ignore = [
+    "S101",   # assert is fine in tests (and only tests use it)
+    "S311",   # random is not used for crypto; secrets is
+    "ASYNC109", # protocol calls take explicit per-request timeouts by design
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "T20"]
+"examples/**" = ["T20"]
+"src/tapo_local/hooks.py" = ["S602"]          # user-supplied hook commands run via the shell, on purpose
+"src/tapo_local/probes.py" = ["S603", "S607"] # fixed `ping` argv, no shell
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["bleak", "bleak.*", "prometheus_client", "prometheus_client.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
