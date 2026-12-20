@@ -1,24 +1,16 @@
 [Unit]
-Description=Tapo grid-power outage monitor (triggers cloud failover)
-Documentation=https://github.com/carboni123/tapo-local
+Description=Tapo grid-power outage monitor (triggers failover hooks)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/tapo-local
 EnvironmentFile=/etc/tapo-local/tapo.env
-# Runs as a real user so the --on-outage / --on-restore hooks have your cloud
-# credentials. Change User= to whoever owns those creds (the user must exist).
+# Runs as a real user so the ON_* hooks have that user's cloud credentials.
+# Change User= to whoever owns those credentials (the user must exist).
 User=tapo
-# The hook vars are quoted so an empty value stays a single empty argument
-# (the monitor then simply skips that hook) and a multi-word command stays intact.
-ExecStart=/opt/tapo-local/.venv/bin/python power_monitor.py \
-    --plug ${PLUG_IP} \
-    --interval ${PROBE_INTERVAL} \
-    --fail-threshold ${FAIL_THRESHOLD} \
-    --on-outage "${ON_OUTAGE}" \
-    --on-restore "${ON_RESTORE}"
+# All options (plug, interval, threshold, hooks) come from the env file.
+ExecStart=/opt/tapo-local/.venv/bin/tapo monitor grid
 Restart=always
 RestartSec=10
 # Logs go to the journal: journalctl -u tapo-power-monitor -f

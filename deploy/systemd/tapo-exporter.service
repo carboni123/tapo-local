@@ -1,14 +1,13 @@
 [Unit]
 Description=Tapo plug Prometheus exporter
-Documentation=https://github.com/carboni123/tapo-local
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/tapo-local
 EnvironmentFile=/etc/tapo-local/tapo.env
-ExecStart=/opt/tapo-local/.venv/bin/python examples/prometheus_exporter.py ${PLUG_IP} --port ${EXPORTER_PORT} --interval ${POLL_INTERVAL}
+# All options come from TAPO_* variables in the env file.
+ExecStart=/opt/tapo-local/.venv/bin/tapo exporter serve
 Restart=always
 RestartSec=10
 

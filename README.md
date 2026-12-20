@@ -1,17 +1,14 @@
-# Tapo P110 — cloud-free local toolkit
+# tapo-local — cloud-free control for Tapo P110 plugs
 
-A TP-Link Tapo P110 is marketed as "see your energy use in the app." What it actually is,
-once you talk to it directly, is a **~R$50 mains-rated, certified relay + power meter with
-Wi-Fi and Bluetooth that you can fully script — with no app, no cloud, and no TP-Link
-account.** This repo does exactly that.
+A TP-Link Tapo P110 is sold as "see your energy use in the app." Talk to it directly and it is
+a **mains-rated, certified relay + power meter with Wi-Fi and Bluetooth that you can fully
+script — with no app, no cloud and no TP-Link account.** This project does exactly that.
 
-Everything here speaks the plug's own **TPAP** protocol (SPAKE2+ handshake, AES-128-CCM
-session), reverse-engineered from the Tapo Android app. The setup password is derived from
-the plug's MAC address, so there is **zero cloud dependency** — unlike `python-kasa`,
-`plugp100`, and `tapo-py`, which (a) all require your TP-Link cloud login and (b) are
-currently broken by the TPAP firmware (≥1.4.0) this plug runs.
-
-## Why it's underrated
+It speaks the plug's own **TPAP** protocol (SPAKE2+ handshake, AES-128-CCM session),
+reverse-engineered from the Tapo Android app. The setup passcode is derived from the plug's MAC
+address, so there is **zero cloud dependency**. By contrast, `python-kasa`, `plugp100` and
+`tapo-py` all need your TP-Link cloud login, and they are currently broken by the TPAP
+firmware (≥1.4.0) that this plug runs.
 
 | Marketed as | Actually is |
 |---|---|
@@ -20,110 +17,150 @@ currently broken by the TPAP firmware (≥1.4.0) this plug runs.
 | A timer plug | An on-device watchdog / kill-switch with hardware overload protection |
 | Cloud/app required | Fully local; MAC-derived key, no account, works with the internet down |
 
-Compared to a bare ESP32 at the same price: you **can't** run your own firmware on it (it's a
-Realtek RTL8720CF, not an ESP32, and the P110 has no published flash path). But you get a
-sealed, UL/mains-safe switch + metering that you now control completely from Python — no
-soldering, no relay wiring, no fire risk.
-
 ## Install
 
-Python 3.10+ and three packages:
+Python 3.11+. Install the `tapo` command with [uv](https://docs.astral.sh/uv/) (or pipx):
 
 ```bash
-pip install -r requirements.txt      # bleak (BLE), cryptography, aiohttp
+uv tool install 'tapo-local[ble,exporter] @ git+https://github.com/james-geiger/tapo-local'
 ```
 
-`bleak` is only needed for the one-time Bluetooth setup; day-to-day Wi-Fi control needs
-just `cryptography` + `aiohttp`.
+The extras are optional. You need `ble` (bleak) only for the one-time Bluetooth setup, and
+`exporter` (prometheus-client) only for `tapo exporter`. Day-to-day Wi-Fi control needs
+neither.
 
-## Setup (one time)
+Enable shell completion with `tapo --install-completion`.
 
-The plug is **Bluetooth-only for setup** (no setup Wi-Fi AP). Provision it onto Wi-Fi over BLE:
+## Setup (one time, over Bluetooth)
+
+The plug is **Bluetooth-only for setup**; it has no setup Wi-Fi AP. Put it in setup mode, then:
 
 ```bash
-python tapo_tpap.py scan               # see nearby networks the plug can join (2.4 GHz only)
-python tapo_tpap.py join "YourSSID"    # prompts for the Wi-Fi password
+tapo setup
 ```
 
-After it joins, it stops advertising BLE and is controlled over Wi-Fi from then on. Give it a
-DHCP reservation so its IP is stable.
+The wizard does the whole job in one connection:
 
-## Core files
+1. It finds plugs in setup mode and lets you pick one, if there are several.
+2. The plug scans for Wi-Fi (2.4 GHz only) and you pick a network.
+3. It prompts for the password, hidden.
+4. It joins the network and watches the connection status.
 
-| File | What it is |
+Press Ctrl-C at any point to abort. To run it unattended, pre-answer every prompt:
+
+```bash
+TAPO_WIFI_PASSWORD=… tapo setup --address AA:BB:CC:DD:EE:FF --ssid "MyWiFi" --yes
+```
+
+After it joins, the plug stops advertising over BLE and is controlled over Wi-Fi from then on.
+Give it a DHCP reservation so its IP stays stable.
+
+## Choosing a plug
+
+Every command needs a plug. Point at one with `--host/-H` (or `TAPO_HOST`), or save named
+aliases:
+
+```bash
+tapo config add-plug office 192.168.0.100     # first alias becomes the default
+tapo config add-plug modem  192.168.0.101
+tapo status                                   # uses the default (office)
+tapo -p modem off
+```
+
+Aliases live in `~/.config/tapo-local/config.toml` (`tapo config path`). Precedence is: flag,
+then environment variable (`TAPO_HOST`, `TAPO_PLUG`, `TAPO_PORT`, `TAPO_TIMEOUT`,
+`TAPO_CONFIG`), then alias, then default.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| `tapo_tpap.py` | BLE client — provisioning / re-provisioning (setup channel) |
-| `tapo_ip.py` | Wi-Fi (HTTP/TPAP) client — CLI: `info`, `on`, `off`, `call <method> [json]` |
-| `tapo_local.py` | **The library** — `TapoPlug`, an auto-reconnecting async API used by all examples |
-| `power_monitor.py` | Grid-outage detector → cloud-failover trigger (uses the plug as a mains sensor) |
+| `tapo status` / `info` | relay, power, Wi-Fi, protection / full device info |
+| `tapo on` / `off` / `toggle` / `reboot` / `rename NAME` | relay and device control |
+| `tapo energy now` / `today` / `history` | live W, daily/monthly totals, hourly/daily buckets |
+| `tapo energy dashboard` | live terminal dashboard with a 24 h sparkline |
+| `tapo energy log --out power.csv` | append samples to a CSV |
+| `tapo led show` / `on` / `off` / `night --start 22:00 --end 07:00` | status LED |
+| `tapo timer auto-off --minutes 30` / `countdown --in 10m --to off` | on-device timers |
+| `tapo protection show` / `set-overload --watts 300` | hardware protection, over-power cutoff |
+| `tapo monitor grid` | **grid outage → run your failover hook** before the UPS dies |
+| `tapo monitor server --target 192.168.0.50` | power-cycle a hung machine |
+| `tapo monitor internet` | power-cycle a flaky modem when the internet is down |
+| `tapo monitor appliance --notify CMD` | detect when a washer/dryer/printer **finishes** |
+| `tapo exporter serve` | Prometheus `/metrics` (labelled by plug) |
+| `tapo call METHOD [JSON]` | raw firmware command (advanced) |
 
-Quick check that Wi-Fi control works:
+All commands accept `--help`. A few behaviours are common to every command:
 
-```bash
-python tapo_ip.py 192.168.0.100 call get_current_power
-python -c "import asyncio,tapo_local as t; print(asyncio.run(t.quick('192.168.0.100','get_device_info')))"
+- **Output:** `-o json` gives machine-readable output on stdout. Logs and diagnostics go to
+  stderr (`-v` for debug, `-q` for quiet).
+- **Durations** can be written as `90`, `90s`, `10m` or `1h30m`.
+- **Confirmation:** destructive commands (`reboot`, `monitor server`, `monitor internet`, `setup`)
+  ask first. Pass `--yes` when stdin is not a terminal.
+- **Exit codes:** `0` ok, `1` device error, `2` usage/config error, `3` plug unreachable,
+  `130` interrupted.
+
+## Library
+
+```python
+import asyncio
+from tapo_local import TapoPlug
+
+
+async def main():
+    async with TapoPlug("192.168.0.100") as plug:
+        print(await plug.is_on(), await plug.power_w())
+        await plug.turn_off()
+
+
+asyncio.run(main())
 ```
 
-## Examples (`examples/`)
-
-Run any of them with the plug's IP:
-
-| Script | Use case |
-|---|---|
-| `control.py` | on / off / toggle / status / reboot |
-| `energy_dashboard.py` | live terminal dashboard: power now, today/month, 24 h sparkline |
-| `energy_logger.py` | append power/energy to a CSV (Grafana CSV source, spreadsheets) |
-| `prometheus_exporter.py` | `/metrics` endpoint for Prometheus + Grafana |
-| `server_watchdog.py` | ping a machine; if it hangs, **power-cycle it** through the plug |
-| `internet_watchdog.py` | auto-reboot a flaky modem when the internet is down |
-| `appliance_notifier.py` | detect washer/dryer/printer **finished** from its power drop → notify |
-| `led_control.py` | status LED on/off + night-mode window |
-| `timers.py` | on-device **auto-off** safety timer + one-shot **countdown** |
-| `protection.py` | read overheat/overcurrent/overload status; set an over-power cutoff |
-| (root) `power_monitor.py` | **grid outage → spin up cloud servers** before the UPS dies |
-
-Example — a server hard-reset watchdog:
-
-```bash
-python examples/server_watchdog.py 192.168.0.100 --target 192.168.0.50 --port 22 \
-    --fail-threshold 6 --off-seconds 15
-```
-
-Example — energy into Grafana:
-
-```bash
-python examples/prometheus_exporter.py 192.168.0.100     # then scrape host:9110/metrics
-```
+`TapoPlug` re-handshakes and retries on its own when the ~15-minute session expires, so
+long-running scripts are fine. Everything it raises derives from `tapo_local.TapoError`. See
+[`examples/`](examples/) for longer samples.
 
 ## Run it as a service + Grafana
 
-`deploy/` has **systemd units** for the Prometheus exporter and the outage monitor, plus a
-ready-made **Grafana dashboard** (`deploy/grafana/tapo-dashboard.json`) for power, energy,
-relay state, Wi-Fi and protection status. See [`deploy/README.md`](deploy/README.md).
+`deploy/` has **systemd units** for the exporter and the grid-outage monitor, driven by one env
+file, plus a **Grafana dashboard**. See [`deploy/README.md`](deploy/README.md).
 
-## Outage-detection wiring (important)
+### Outage-detection wiring (important)
 
-For `power_monitor.py` to work, the plug is the **grid sensor** and must be on a **non-UPS
-(raw mains) outlet**; the **router/AP and the monitoring server must be on the UPS**. Then a
-grid failure makes the plug go silent while the server (on battery, still networked) sees it
-and triggers failover with ~1 h of runway. If the router isn't on the UPS, the network dies
-with the grid and no failover is possible.
+For `tapo monitor grid`, the plug is the **grid sensor**: it must be on a **non-UPS (raw
+mains) outlet**, and the **router/AP and the monitoring host must be on the UPS**. A grid
+failure then makes the plug go silent while the host (on battery, still networked) sees it and
+runs the failover hook with up to an hour of runway. If the router isn't on the UPS, the
+network dies with the grid and no failover is possible.
 
 ## Notes & gotchas
 
-- **Session expiry:** the plug's login lasts ~15 min. `tapo_local.TapoPlug` re-handshakes and
-  retries automatically, so long-running scripts are fine.
 - **2.4 GHz only.** WPA3-SAE-only networks can fail to associate on some units; use WPA2 or
   WPA2/WPA3 mixed mode if setup stalls at "connecting."
-- **Batched requests** (`multipleRequest`) are rejected by this firmware — send one method at a time (the library does).
-- **Units:** `get_current_power.current_power` is watts; `get_energy_usage` reports `*_mwh`
-  (milliwatt-hours). Calibrate against a known load if you need precision.
-- **Scheduling:** `schedule`/`antitheft` rules are readable, but rule *creation* uses a fiddly
-  format this toolkit doesn't ship a verified helper for — use `countdown` + `auto-off` for
-  timing, or capture an app request if you need calendar schedules.
-- **Security:** the local key is derived from the plug's MAC + a fixed app secret, so anyone
-  on your LAN who knows the scheme can control the plug. It's a convenience-grade device;
-  keep it on a trusted network segment.
+- **Batched requests** (`multipleRequest`) are rejected by this firmware, so send one method at
+  a time (the library does).
+- **Units:** `get_current_power` is in watts and `get_energy_usage` is in mWh. The library
+  converts energy to Wh. Calibrate against a known load if you need precision.
+- **Scheduling:** schedule/antitheft rules are readable (`tapo call get_schedule_rules`), but
+  creating rules uses a fiddly format with no verified helper here. Use `timer` instead.
+- **Security:** the local key is derived from the plug's MAC + a fixed app secret, so anyone on
+  your LAN who knows the scheme can control the plug. Keep it on a trusted network segment.
+
+## Development
+
+```bash
+uv sync --all-extras
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+uv run pre-commit install
+```
+
+The layout is `src/tapo_local/`:
+
+- `protocol/`: crypto, handshake, codec
+- `transport/`: HTTP and BLE
+- `client.py`: `TapoPlug`
+- `monitors/`: pure state machines plus async loops
+- `cli/`: the Typer app
 
 ## Legal & reverse engineering
 
@@ -132,7 +169,7 @@ This is an independent interoperability project, in the same spirit as
 analysing the freely available Tapo Android app; **no TP-Link code, firmware, or app binary is
 included or redistributed here.** "Tapo" and "TP-Link" are trademarks of their owners; this
 project is not affiliated with or endorsed by TP-Link. Use it on hardware you own, at your own
-risk — controlling mains-connected equipment can damage devices or cause hazards if misused.
+risk. Controlling mains-connected equipment can damage devices or cause hazards if misused.
 
 ## License
 

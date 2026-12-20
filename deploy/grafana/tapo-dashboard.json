@@ -24,9 +24,25 @@
   "title": "Tapo Smart Plug",
   "uid": "tapo-plug",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
-  "templating": { "list": [] },
+  "templating": {
+    "list": [
+      {
+        "name": "plug",
+        "label": "Plug",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "query": { "query": "label_values(tapo_up, plug)", "refId": "PlugVar" },
+        "definition": "label_values(tapo_up, plug)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "sort": 1
+      }
+    ]
+  },
   "panels": [
     {
       "id": 1,
@@ -34,7 +50,7 @@
       "title": "Plug",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_up", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_up{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none", "textMode": "value_and_name" },
       "fieldConfig": {
         "defaults": {
@@ -52,7 +68,7 @@
       "title": "Power now",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_power_watts", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_power_watts{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
       "fieldConfig": {
         "defaults": {
@@ -69,7 +85,7 @@
       "title": "Relay",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_relay_on", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_relay_on{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none", "textMode": "value" },
       "fieldConfig": {
         "defaults": {
@@ -87,7 +103,7 @@
       "title": "Energy today",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_energy_today_wh", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_energy_today_wh{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none", "textMode": "value" },
       "fieldConfig": { "defaults": { "unit": "watth", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "yellow" } }, "overrides": [] }
     },
@@ -97,7 +113,7 @@
       "title": "Energy this month",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_energy_month_wh", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_energy_month_wh{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none", "textMode": "value" },
       "fieldConfig": { "defaults": { "unit": "watth", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "yellow" } }, "overrides": [] }
     },
@@ -107,7 +123,7 @@
       "title": "Wi-Fi RSSI",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
-      "targets": [ { "refId": "A", "expr": "tapo_wifi_rssi_dbm", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_wifi_rssi_dbm{plug=~\"$plug\"}", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none", "textMode": "value" },
       "fieldConfig": {
         "defaults": {
@@ -123,7 +139,7 @@
       "title": "Power draw (W)",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 9, "w": 16, "x": 0, "y": 4 },
-      "targets": [ { "refId": "A", "expr": "tapo_power_watts", "legendFormat": "power", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_power_watts{plug=~\"$plug\"}", "legendFormat": "{{plug}} power", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "fieldConfig": {
         "defaults": {
           "unit": "watt",
@@ -139,7 +155,7 @@
       "title": "Relay state",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 9, "w": 8, "x": 16, "y": 4 },
-      "targets": [ { "refId": "A", "expr": "tapo_relay_on", "legendFormat": "relay", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_relay_on{plug=~\"$plug\"}", "legendFormat": "{{plug}} relay", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "showValue": "never", "mergeValues": true, "legend": { "showLegend": false } },
       "fieldConfig": {
         "defaults": {
@@ -157,7 +173,7 @@
       "title": "Wi-Fi RSSI (dBm)",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 16, "x": 0, "y": 13 },
-      "targets": [ { "refId": "A", "expr": "tapo_wifi_rssi_dbm", "legendFormat": "rssi", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_wifi_rssi_dbm{plug=~\"$plug\"}", "legendFormat": "{{plug}} rssi", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "fieldConfig": {
         "defaults": {
           "unit": "dBm",
@@ -174,7 +190,7 @@
       "title": "Protection",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 13 },
-      "targets": [ { "refId": "A", "expr": "tapo_overheated", "legendFormat": "overheated", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
+      "targets": [ { "refId": "A", "expr": "tapo_overheated{plug=~\"$plug\"}", "legendFormat": "{{plug}} overheated", "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" } } ],
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none", "textMode": "value_and_name" },
       "fieldConfig": {
         "defaults": {
