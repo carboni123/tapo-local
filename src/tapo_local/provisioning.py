@@ -4,8 +4,9 @@ pure selection logic used by ``tapo setup``."""
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,8 +16,12 @@ from tapo_local.transport.ble import BleConfig, BleTransport, FoundPlug
 
 log = logging.getLogger(__name__)
 
-# get_wifi_conn_status values that mean "still trying"
-PENDING_STATUSES = frozenset({None, "", "connecting", "doing", "wait", "scanning"})
+# get_wifi_conn_status values. Anything not known to be final counts as "still trying" (e.g.
+# "config_ip" = associated, waiting for DHCP); words in FAILURE_HINTS mark a failure.
+SUCCESS_STATUSES = frozenset({"connected", "success", "ok", "done", "finished", "complete"})
+EARLY_STATUSES = frozenset({"", "connecting", "doing", "wait", "scanning"})
+FAILURE_HINTS = ("fail", "error", "wrong", "refused", "not_found", "timeout", "auth")
+IP_KEYS = ("ip", "ip_addr", "ipaddr", "ip_address")
 OPEN_KEY_TYPES = frozenset({"none", "open", ""})
 
 
@@ -111,20 +116,88 @@ async def send_wifi_credentials(
     )
 
 
-async def poll_join_status(
-    dev: BleTransport, polls: int, interval: float
-) -> AsyncIterator[dict[str, Any] | None]:
-    """Yield successive get_wifi_conn_status results; ``None`` means the plug went quiet,
-    which usually means it joined Wi-Fi and left BLE setup mode. Stops at a final status."""
+def usable_ip(value: Any) -> str | None:
+    """``value`` if it is a real IPv4 address (not empty / 0.0.0.0 / link-local)."""
+    try:
+        ip = ipaddress.ip_address(str(value))
+    except ValueError:
+        return None
+    if ip.is_unspecified or ip.is_link_local or ip.is_loopback:
+        return None
+    return str(ip)
+
+
+def ip_from(result: dict[str, Any]) -> str | None:
+    return next((ip for k in IP_KEYS if (ip := usable_ip(result.get(k))) is not None), None)
+
+
+def classify_status(status: Any) -> str:
+    """'success', 'failure' or 'pending' for a get_wifi_conn_status ``status`` value."""
+    text = str(status or "").lower()
+    if text in SUCCESS_STATUSES:
+        return "success"
+    if any(h in text for h in FAILURE_HINTS):
+        return "failure"
+    return "pending"
+
+
+@dataclass
+class JoinResult:
+    status: str | None = None  # last status the plug reported
+    ip: str | None = None
+    mac: str | None = None
+    left_ble: bool = False  # the plug stopped answering over Bluetooth
+    failed: bool = False
+
+    @property
+    def connected(self) -> bool:
+        return not self.failed and (
+            self.ip is not None or classify_status(self.status) == "success"
+        )
+
+
+async def wait_for_join(
+    dev: BleTransport,
+    polls: int,
+    interval: float,
+    on_status: Callable[[str | None], None] | None = None,
+) -> JoinResult:
+    """Poll the join until the plug has an IP, reports a final status, or leaves Bluetooth.
+
+    Once the plug is past the early "connecting" stages (e.g. "config_ip" while DHCP runs),
+    each poll also reads get_device_info, whose "ip" is set as soon as it has a lease.
+    """
+    result = JoinResult(mac=dev.mac)
     for _ in range(polls):
         await asyncio.sleep(interval)
         try:
             st = check_response(await dev.call("get_wifi_conn_status"), "get_wifi_conn_status")
         except (TapoError, TimeoutError, OSError) as e:
             log.debug("status unavailable: %s", e)
-            yield None
-            return
+            result.left_ble = True
+            return result
         st = decode_b64_fields(st)
-        yield st
-        if st.get("status") not in PENDING_STATUSES:
-            return
+        log.debug("wifi status: %s", st)
+        result.status = st.get("status")
+        if on_status is not None:
+            on_status(result.status)
+        result.ip = ip_from(st)
+        kind = classify_status(result.status)
+        if kind == "failure":
+            result.failed = True
+            return result
+        if result.ip is None and (
+            kind == "success" or str(result.status or "") not in EARLY_STATUSES
+        ):
+            try:
+                info = decode_b64_fields(
+                    check_response(await dev.call("get_device_info"), "get_device_info")
+                )
+            except (TapoError, TimeoutError, OSError) as e:
+                log.debug("device info unavailable: %s", e)
+            else:
+                result.ip = ip_from(info)
+                result.mac = info.get("mac") or result.mac
+        if result.ip is not None or kind == "success":
+            return result
+    return result

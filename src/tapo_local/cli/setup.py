@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import os
 from contextlib import AsyncExitStack
-from typing import Annotated, Any
+from typing import Annotated
 
 import typer
 from rich.table import Table
@@ -20,13 +20,14 @@ from tapo_local.cli._common import ExitCode, emit, err, fail, interactive, out, 
 from tapo_local.errors import TapoError
 from tapo_local.protocol.codec import check_response, decode_b64_fields
 from tapo_local.provisioning import (
+    JoinResult,
     Network,
-    poll_join_status,
     require_plug,
     scan_networks,
     select_network,
     select_plug,
     send_wifi_credentials,
+    wait_for_join,
 )
 from tapo_local.transport.ble import (
     DEFAULT_NAME_PREFIX,
@@ -194,12 +195,13 @@ async def setup(
             await send_wifi_credentials(dev, cfg, net.ssid, password, net.key_type)
             sent = True
             err.print("credentials accepted; waiting for the plug to connect…")
-            final: dict[str, Any] | None = None
             with err.status("connecting…") as spin:
-                async for st in poll_join_status(dev, join_polls, join_poll_interval):
-                    final = st
-                    if st is not None:
-                        spin.update(f"status: {st.get('status')}")
+                result = await wait_for_join(
+                    dev,
+                    join_polls,
+                    join_poll_interval,
+                    on_status=lambda st: spin.update(f"status: {st or '…'}"),
+                )
     except (KeyboardInterrupt, typer.Abort):
         if sent:
             err.print(
@@ -211,14 +213,43 @@ async def setup(
         if sent:
             err.print("[yellow]the error happened after the credentials were sent.[/]")
         raise
-    if final is None:
-        msg = (
-            "the plug went quiet over Bluetooth, which usually means it joined Wi-Fi. Find its "
-            "IP in your router and give it a DHCP reservation."
+    data = {
+        "plug": plug.address,
+        "ssid": net.ssid,
+        "status": result.status,
+        "connected": result.connected,
+        "ip": result.ip,
+        "mac": result.mac,
+    }
+    emit(state(ctx), data, lambda: _join_summary(net.ssid, result))
+    if result.failed:
+        raise typer.Exit(ExitCode.DEVICE_ERROR)
+
+
+def _join_summary(ssid: str, r: JoinResult) -> str:
+    mac = f" (MAC {r.mac})" if r.mac else ""
+    if r.failed:
+        return (
+            f"[red]the plug could not join {ssid!r}[/] (status: {r.status}). Check the password "
+            "and that the network is 2.4 GHz WPA2, then reset the plug and run setup again."
         )
-    else:
-        msg = f"final status: {final.get('status')}"
-    emit(state(ctx), {"plug": plug.address, "ssid": net.ssid, "status": final}, lambda: msg)
+    if r.ip:
+        return (
+            f"[green]connected to {ssid!r}[/]  IP: [bold]{r.ip}[/]{mac}\n"
+            "Reserve this address in your router's DHCP settings, then save it:\n"
+            f"  tapo config add-plug NAME {r.ip}"
+        )
+    if r.left_ble:
+        return (
+            f"the plug left Bluetooth, which usually means it joined {ssid!r}, but it did not "
+            f"report an IP first. Find it in your router's client list{mac} and give it a DHCP "
+            "reservation."
+        )
+    return (
+        f"still waiting after the last check (status: {r.status}). The plug may finish joining "
+        f"on its own; look for it in your router's client list{mac}. Use --join-polls to wait "
+        "longer next time."
+    )
 
 
 @app.command("list")

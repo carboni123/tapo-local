@@ -150,6 +150,11 @@ class BleTransport:
         self._session: Session | None = None
         self._seq = 0
 
+    @property
+    def mac(self) -> str:
+        """The plug's MAC as reported during the handshake (falls back to the BLE address)."""
+        return self._session.mac if self._session is not None else self.ble_mac
+
     async def _auth(self, params: JsonDict) -> JsonDict:
         seq = secrets.randbelow(_SEQ_MASK)
         body = json.dumps({"method": "login", "params": params}, separators=(",", ":")).encode()
