@@ -67,3 +67,19 @@ def test_exporter_metrics(fake_plug) -> None:  # type: ignore[no-untyped-def]
     assert 'tapo_power_watts{plug="office"}' not in text
     assert Listen.parse("9110") == Listen("127.0.0.1", 9110)
     assert Listen.parse("0.0.0.0:9200") == Listen("0.0.0.0", 9200)
+
+
+def test_library_imports_without_cli_extra() -> None:
+    import subprocess
+
+    code = (
+        "import sys; sys.modules['typer'] = None; sys.modules['rich'] = None\n"
+        "import tapo_local, tapo_local.client, tapo_local.exporter, tapo_local.provisioning\n"
+        "import tapo_local.monitors.grid, tapo_local.monitors.appliance, tapo_local.config\n"
+        "from tapo_local.__main__ import main\n"
+        "main()\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert r.returncode == 1
+    assert "tapo-local[cli]" in r.stderr
+    assert "Traceback" not in r.stderr

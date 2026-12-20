@@ -22,12 +22,16 @@ firmware (≥1.4.0) that this plug runs.
 Python 3.11+. Install the `tapo` command with [uv](https://docs.astral.sh/uv/) (or pipx):
 
 ```bash
-uv tool install 'tapo-local[ble,exporter] @ git+https://github.com/james-geiger/tapo-local'
+uv tool install 'tapo-local[cli,ble,exporter] @ git+https://github.com/james-geiger/tapo-local'
 ```
 
-The extras are optional. You need `ble` (bleak) only for the one-time Bluetooth setup, and
-`exporter` (prometheus-client) only for `tapo exporter`. Day-to-day Wi-Fi control needs
-neither.
+The extras are:
+
+- `cli`: the `tapo` command (typer, rich)
+- `ble`: Bluetooth, needed only for the one-time `tapo setup` (bleak)
+- `exporter`: `tapo exporter` (prometheus-client)
+
+The library on its own needs only aiohttp and cryptography.
 
 Enable shell completion with `tapo --install-completion`.
 
@@ -115,6 +119,9 @@ async def main():
 
 asyncio.run(main())
 ```
+
+To depend on it from another project (such as a Home Assistant integration), pin a release tag
+and leave out the extras: `tapo-local @ git+https://github.com/james-geiger/tapo-local@v0.3.0`.
 
 `TapoPlug` re-handshakes and retries on its own when the ~15-minute session expires, so
 long-running scripts are fine. Everything it raises derives from `tapo_local.TapoError`. See

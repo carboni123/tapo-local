@@ -1653,18 +1653,20 @@ wheels = [
 
 [[package]]
 name = "tapo-local"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
     { name = "cryptography" },
-    { name = "rich" },
-    { name = "typer" },
 ]
 
 [package.optional-dependencies]
 ble = [
     { name = "bleak" },
+]
+cli = [
+    { name = "rich" },
+    { name = "typer" },
 ]
 exporter = [
     { name = "prometheus-client" },
@@ -1685,10 +1687,10 @@ requires-dist = [
     { name = "bleak", marker = "extra == 'ble'", specifier = ">=0.21" },
     { name = "cryptography", specifier = ">=42.0" },
     { name = "prometheus-client", marker = "extra == 'exporter'", specifier = ">=0.20" },
-    { name = "rich", specifier = ">=13.0" },
-    { name = "typer", specifier = ">=0.12" },
+    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.0" },
+    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12" },
 ]
-provides-extras = ["ble", "exporter"]
+provides-extras = ["cli", "ble", "exporter"]
 
 [package.metadata.requires-dev]
 dev = [

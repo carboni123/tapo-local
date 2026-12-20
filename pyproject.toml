@@ -1,6 +1,6 @@
 [project]
 name = "tapo-local"
-version = "0.2.0"
+version = "0.3.0"
 description = "Cloud-free local control for TP-Link Tapo TPAP smart plugs (P110, P115, ...)"
 readme = "README.md"
 license = "MIT"
@@ -14,19 +14,20 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Home Automation",
 ]
+# The library itself needs only these, so it can be embedded (e.g. in a Home Assistant
+# integration) without the CLI stack. Keep the ranges loose for that reason.
 dependencies = [
     "aiohttp>=3.9",
     "cryptography>=42.0",
-    "typer>=0.12",
-    "rich>=13.0",
 ]
 
 [project.optional-dependencies]
+cli = ["typer>=0.12", "rich>=13.0"]
 ble = ["bleak>=0.21"]
 exporter = ["prometheus-client>=0.20"]
 
 [project.scripts]
-tapo = "tapo_local.cli:main"
+tapo = "tapo_local.__main__:main"
 
 [dependency-groups]
 dev = [

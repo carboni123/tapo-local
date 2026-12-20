@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from tapo_local import log_setup
+from tapo_local.cli import _logging
 from tapo_local.cli._common import ExitCode, confirm, fail, parse_duration, run_async, state
 from tapo_local.hooks import DEFAULT_HOOK_TIMEOUT_S
 from tapo_local.monitors import appliance, grid, internet, server
@@ -34,7 +34,7 @@ Probes = Annotated[
 
 def _setup_logging(ctx: typer.Context, log_file: Path | None) -> None:
     st = state(ctx)
-    log_setup.configure(st.verbose, st.quiet, log_file)
+    _logging.configure(st.verbose, st.quiet, log_file)
 
 
 def _probes(values: list[str] | None) -> tuple[Endpoint, ...]:

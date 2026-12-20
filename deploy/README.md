@@ -8,7 +8,7 @@ in it maps directly onto a `tapo` CLI option, so the units themselves have no ar
 
 ```bash
 sudo python3 -m venv /opt/tapo-local/.venv
-sudo /opt/tapo-local/.venv/bin/pip install 'tapo-local[exporter] @ git+https://github.com/james-geiger/tapo-local'
+sudo /opt/tapo-local/.venv/bin/pip install 'tapo-local[cli,exporter] @ git+https://github.com/james-geiger/tapo-local'
 /opt/tapo-local/.venv/bin/tapo --version
 ```
 

@@ -146,6 +146,10 @@ class TapoPlug:
             f"{method} failed after {self.retry.attempts} attempts: {reason}"
         ) from last
 
+    async def request(self, method: str, params: JsonDict | None = None) -> JsonDict:
+        """Like :meth:`call`, but return only ``result``; raise DeviceError on error_code."""
+        return check_response(await self.call(method, params), method)
+
     async def _result(
         self, method: str, params: JsonDict | None = None, what: str = ""
     ) -> JsonDict:

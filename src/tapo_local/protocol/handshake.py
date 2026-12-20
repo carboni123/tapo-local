@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -61,14 +62,20 @@ async def tpap_handshake(login: LoginFn, fallback_mac: str | None = None) -> Ses
         context = hashlib.sha256(
             c.SPAKE_CONTEXT_TAG + b64d(user_random) + b64d(reg["dev_random"])
         ).digest()
-        spake = Spake2Plus(
-            passcode,
-            b64d(reg["dev_salt"]),
-            int(reg.get("iterations", c.DEFAULT_PBKDF2_ITERATIONS)),
-            context,
-        )
-        user_confirm, dev_confirm, ke = spake.finish(b64d(reg["dev_share"]))
+        salt, dev_share = b64d(reg["dev_salt"]), b64d(reg["dev_share"])
+        iterations = int(reg.get("iterations", c.DEFAULT_PBKDF2_ITERATIONS))
     except (KeyError, ValueError) as e:
+        raise HandshakeError(f"malformed pake_register response: {e}") from e
+
+    def compute() -> tuple[Spake2Plus, bytes, bytes, bytes]:
+        spake = Spake2Plus(passcode, salt, iterations, context)
+        return spake, *spake.finish(dev_share)
+
+    # PBKDF2 + pure-Python EC math take long enough to stall an event loop (e.g. Home
+    # Assistant's), so run them in a worker thread.
+    try:
+        spake, user_confirm, dev_confirm, ke = await asyncio.to_thread(compute)
+    except ValueError as e:
         raise HandshakeError(f"malformed pake_register response: {e}") from e
 
     share = await login(

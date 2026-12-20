@@ -7,8 +7,9 @@ from typing import Annotated
 
 import typer
 
-from tapo_local import __version__, log_setup
+from tapo_local import __version__
 from tapo_local.cli import (
+    _logging,
     config_cmd,
     energy,
     exporter,
@@ -108,7 +109,7 @@ def root(
         verbose=verbose,
         quiet=quiet,
     )
-    log_setup.configure(verbose, quiet)
+    _logging.configure(verbose, quiet)
 
 
 relay.register(app)
